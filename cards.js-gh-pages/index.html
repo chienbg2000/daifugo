@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<title>大富豪 - Daifugō</title>
+		<meta charset="UTF-8">
+		<link rel="stylesheet" href="daifugo.css"/>
+		<script src="jquery-1.7.min.js"></script>
+	</head>
+	<body>
+		<h1>大富豪 (Daifugō)</h1>
+		<p class="subtitle">Japanese Card Game - Đại Phú Hào</p>
+		
+		<img class="preload" src="img/cards.png"/>
+
+		<!-- Status Bar -->
+		<div id="status-bar">
+			<span id="revolution-status">革命: OFF</span>
+			<span id="current-turn">準備中...</span>
+			<span id="lock-status">縛り: なし</span>
+		</div>
+
+		<div id="card-table">
+			<!-- Player Labels -->
+			<div class="player-label" id="label-player2" style="top:5px; left:50%; transform:translateX(-50%);">
+				<span class="player-name">CPU 2</span>
+				<span class="card-count" id="count-player2">🃏 13</span>
+			</div>
+			<div class="player-label" id="label-player3" style="left:5px; top:50%; transform:translateY(-50%);">
+				<span class="player-name">CPU 3</span>
+				<span class="card-count" id="count-player3">🃏 13</span>
+			</div>
+			<div class="player-label" id="label-player1" style="right:5px; top:50%; transform:translateY(-50%);">
+				<span class="player-name">CPU 1</span>
+				<span class="card-count" id="count-player1">🃏 13</span>
+			</div>
+			<div class="player-label" id="label-player0" style="bottom:5px; left:50%; transform:translateX(-50%);">
+				<span class="player-name">あなた (You)</span>
+				<span class="card-count" id="count-player0">🃏 13</span>
+			</div>
+
+			<!-- Game Message -->
+			<div id="game-message"></div>
+		</div>
+
+		<!-- Control Buttons -->
+		<div id="buttons">
+			<button id="btn-new-game">NEW GAME</button>
+			<button id="btn-sort" disabled>SORT</button>
+			<button id="btn-play" disabled>PLAY</button>
+			<button id="btn-pass" disabled>PASS</button>
+		</div>
+
+		<!-- Ranking -->
+		<div id="ranking-panel">
+			<h3>🏆 Ranking</h3>
+			<ul id="ranking-list">
+				<li class="rank-empty">Waiting for game...</li>
+			</ul>
+		</div>
+
+		<!-- Rules -->
+		<div id="rules-panel">
+			<h3>📜 Rules</h3>
+			<ul>
+				<li><strong>3♠</strong> holder goes first</li>
+				<li><strong>8切り:</strong> Playing 8 clears the pile</li>
+				<li><strong>革命:</strong> Four-of-a-kind reverses rank order</li>
+				<li>First to empty hand = <strong>大富豪</strong></li>
+			</ul>
+		</div>
+
+		<!-- Results Modal -->
+		<div id="results-modal">
+			<div id="results-content">
+				<h2>🎊 Game Over 🎊</h2>
+				<div id="results-list"></div>
+				<button id="btn-play-again">PLAY AGAIN</button>
+			</div>
+		</div>
+
+		<footer>
+			Daifugō (大富豪) - Japanese card game. Built with 
+			<a href="https://github.com/einaregilsson/cards.js">cards.js</a> by Einar Egilsson.
+			Card images by <a href="http://nicubunu.ro">Nicu Buculei</a> (public domain).
+		</footer>
+
+		<!-- Load scripts at bottom -->
+		<script src="js/deckType.js"></script>
+		<script src="js/cards.js"></script>
+		<!-- Daifugō game modules -->
+		<script src="js/daifugo-constants.js"></script>
+		<script src="js/daifugo-player.js"></script>
+		<script src="js/daifugo-cards.js"></script>
+		<script src="js/daifugo-ui.js"></script>
+		<script src="js/daifugo-ai.js"></script>
+		<script src="js/daifugo-actions.js"></script>
+		<script src="js/daifugo-main.js"></script>
+	</body>
+</html>
+

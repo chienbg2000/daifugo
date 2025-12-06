@@ -1,0 +1,392 @@
+# Cursor Rules - Xây dựng trò chơi Daifugō (大富豪) với cards.js
+
+## Tổng quan dự án
+
+Đây là dự án xây dựng trò chơi bài **Daifugō** (大富豪 - Đại Phú Hào) - một trò chơi bài phổ biến của Nhật Bản, còn được gọi là "Daihinmin" (大貧民) hay "President" ở phương Tây.
+
+## Thư viện Cards.js - Cấu trúc và API
+
+### 1. Khởi tạo thư viện
+
+```javascript
+// Khởi tạo với options
+cards.init({
+  table: '#card-table',        // Element chứa bàn chơi
+  type: STANDARD,              // Loại bộ bài (STANDARD, EUCHRE, PINOCHLE)
+  cardSize: { width: 69, height: 94, padding: 18 },
+  animationSpeed: 500,         // Tốc độ animation (ms)
+  cardback: 'red',             // Màu mặt sau ('red' hoặc 'blue')
+  acesHigh: false,             // Ace cao nhất hay thấp nhất
+  cardsUrl: 'img/cards.png',   // Đường dẫn hình ảnh
+  blackJoker: true,            // Thêm Joker đen
+  redJoker: true               // Thêm Joker đỏ
+});
+```
+
+### 2. Các đối tượng chính
+
+```javascript
+// Bộ bài (Deck)
+let deck = new cards.Deck({ faceUp: false, x: 300, y: 200 });
+
+// Tay bài (Hand) 
+let hand = new cards.Hand({ faceUp: true, x: 300, y: 400 });
+
+// Đống bài (Pile) - dùng cho bài đã đánh
+let pile = new cards.Pile({ faceUp: true, x: 300, y: 200 });
+
+// Truy cập tất cả các lá bài
+cards.all  // Mảng chứa tất cả Card objects
+```
+
+### 3. API của Card
+
+```javascript
+card.suit      // 'h' (cơ), 's' (bích), 'd' (rô), 'c' (tép), 'bj' (joker đen), 'rj' (joker đỏ)
+card.rank      // 1-13 (1=A, 11=J, 12=Q, 13=K), hoặc 14 nếu acesHigh
+card.shortName // Ví dụ: 'h5', 's13'
+card.name      // Ví dụ: 'H5', 'S13'
+card.faceUp    // true/false
+card.el        // jQuery element
+
+card.showCard()     // Lật mặt lên
+card.hideCard()     // Úp xuống
+card.moveTo(x, y, speed, callback)  // Di chuyển
+card.rotate(angle)  // Xoay lá bài
+card.moveToFront()  // Đưa lên z-index cao nhất
+```
+
+### 4. API của Container (Deck, Hand, Pile)
+
+```javascript
+container.addCard(card)      // Thêm 1 lá
+container.addCards([cards])  // Thêm nhiều lá
+container.removeCard(card)   // Bỏ 1 lá
+container.topCard()          // Lấy lá trên cùng
+container.render(options)    // Render với animation
+container.click(callback)    // Xử lý click event
+
+// Render options
+container.render({
+  speed: 300,
+  immediate: true,    // Không animation
+  callback: function() { }
+});
+```
+
+---
+
+## Luật chơi Daifugō
+
+### Thứ hạng bài (từ yếu đến mạnh)
+```
+3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K < A < 2 < Joker
+```
+
+**Chú ý**: Trong cards.js, rank 1 = Ace, rank 2-10 = số, rank 11-13 = J/Q/K
+Cần map lại thứ hạng cho Daifugō:
+```javascript
+function getDaifugoRank(card) {
+  if (card.suit === 'bj' || card.suit === 'rj') return 15; // Joker cao nhất
+  if (card.rank === 2) return 14;  // Số 2 nhì
+  if (card.rank === 1) return 13;  // Ace
+  return card.rank;  // 3-13 giữ nguyên (J=11, Q=12, K=13)
+}
+```
+
+### Cách chơi cơ bản
+
+1. **Chia bài**: Chia đều cho 4-6 người chơi
+2. **Người đi đầu**: Người có 3 bích (s3) đi trước
+3. **Đánh bài**: 
+   - Đánh đơn, đôi, ba lá, hoặc tứ quý cùng rank
+   - Bài đánh ra phải mạnh hơn bài trước
+   - Cùng loại (đơn với đơn, đôi với đôi...)
+4. **Pass**: Nếu không đánh được hoặc không muốn đánh
+5. **Clear vòng**: Khi tất cả pass, người đánh cuối được quyền đi tiếp
+6. **Chiến thắng**: Hết bài đầu tiên → Daifugō (Đại phú)
+
+### Luật đặc biệt
+
+#### 1. Revolution (Cách mạng - 革命)
+```javascript
+// Khi đánh tứ quý (4 lá cùng rank) → đảo ngược thứ hạng
+let isRevolution = false;
+
+function checkRevolution(playedCards) {
+  if (playedCards.length === 4 && allSameRank(playedCards)) {
+    isRevolution = !isRevolution;
+    return true;
+  }
+  return false;
+}
+
+function getDaifugoRank(card) {
+  let baseRank = /* tính rank bình thường */;
+  return isRevolution ? (16 - baseRank) : baseRank;
+}
+```
+
+#### 2. 8-Cut (8切り - Tám cắt)
+```javascript
+// Đánh số 8 → kết thúc vòng ngay lập tức, người đánh 8 được đi tiếp
+function checkEightCut(playedCards) {
+  return playedCards.some(card => card.rank === 8);
+}
+```
+
+#### 3. Stair/Sequence (階段 - Kaidan)
+```javascript
+// 3+ lá liên tiếp cùng chất
+function isStair(cards) {
+  if (cards.length < 3) return false;
+  const sorted = cards.sort((a, b) => a.rank - b.rank);
+  const sameSuit = cards.every(c => c.suit === cards[0].suit);
+  const consecutive = sorted.every((c, i) => 
+    i === 0 || c.rank === sorted[i-1].rank + 1
+  );
+  return sameSuit && consecutive;
+}
+```
+
+#### 4. Lock (縛り - Shibari)
+```javascript
+// Nếu 2 lá liên tiếp cùng chất → chỉ được đánh chất đó
+let lockedSuit = null;
+
+function checkLock(previousCards, currentCards) {
+  if (previousCards.length >= 2 && currentCards.length >= 2) {
+    const prevSuit = previousCards[0].suit;
+    const currSuit = currentCards[0].suit;
+    if (previousCards.every(c => c.suit === prevSuit) &&
+        currentCards.every(c => c.suit === currSuit) &&
+        prevSuit === currSuit) {
+      lockedSuit = prevSuit;
+    }
+  }
+}
+```
+
+#### 5. Trao đổi bài (Card Exchange)
+```javascript
+// Sau mỗi ván, người thắng/thua trao đổi bài
+// Daihinmin đưa 2 lá mạnh nhất cho Daifugō
+// Daifugō đưa 2 lá bất kỳ cho Daihinmin
+const rankings = ['daifugo', 'fugo', 'heimin', 'hinmin', 'daihinmin'];
+```
+
+---
+
+## Cấu trúc code gợi ý
+
+### 1. File structure
+```
+/daifugo/
+├── index.html          # HTML chính
+├── daifugo.css         # Styles
+├── daifugo.js          # Game logic
+├── deckType.js         # (từ cards.js)
+├── cards.js            # Thư viện gốc
+├── jquery-1.7.min.js   # jQuery
+└── img/
+    └── cards.png       # Hình lá bài
+```
+
+### 2. Game State Object
+```javascript
+const GameState = {
+  players: [],           // Mảng người chơi
+  currentPlayerIndex: 0, // Người đang chơi
+  pile: null,            // Đống bài giữa bàn
+  deck: null,            // Bộ bài
+  lastPlayedCards: [],   // Bài vừa đánh
+  passCount: 0,          // Số người đã pass
+  isRevolution: false,   // Trạng thái cách mạng
+  lockedSuit: null,      // Chất bị khóa
+  gamePhase: 'waiting',  // 'waiting', 'playing', 'exchange', 'finished'
+  rankings: [],          // Thứ hạng người chơi
+};
+```
+
+### 3. Player Object
+```javascript
+class Player {
+  constructor(id, name, isHuman, position) {
+    this.id = id;
+    this.name = name;
+    this.isHuman = isHuman;
+    this.hand = new cards.Hand({
+      faceUp: isHuman,
+      x: position.x,
+      y: position.y
+    });
+    this.selectedCards = [];
+    this.rank = null; // 'daifugo', 'fugo', etc.
+  }
+}
+```
+
+### 4. Core Functions
+```javascript
+// Khởi tạo game
+function initGame(playerCount) { }
+
+// Chia bài
+function dealCards() { }
+
+// Kiểm tra bài hợp lệ
+function isValidPlay(cards, lastPlayed) { }
+
+// Đánh bài
+function playCards(player, cards) { }
+
+// Pass lượt
+function passPlay(player) { }
+
+// Kiểm tra thắng
+function checkWin(player) { }
+
+// AI logic
+function aiSelectCards(player) { }
+
+// Xử lý trao đổi bài
+function cardExchange() { }
+```
+
+---
+
+## UI/UX Guidelines
+
+### Layout 4 người chơi
+```
+         [Player 2 - Top]
+              Hand
+              
+[Player 3]              [Player 1]
+  Left       [Pile]       Right
+  
+         [Player 0 - You]
+           Your Hand
+           [Play] [Pass]
+```
+
+### Position calculations
+```javascript
+const positions = {
+  bottom: { x: tableWidth/2, y: tableHeight - 80 },   // Player 0 (Human)
+  right:  { x: tableWidth - 80, y: tableHeight/2 },   // Player 1
+  top:    { x: tableWidth/2, y: 80 },                 // Player 2  
+  left:   { x: 80, y: tableHeight/2 }                 // Player 3
+};
+```
+
+### CSS cho selection
+```css
+.card.selected {
+  transform: translateY(-20px);
+  box-shadow: 0 0 10px gold;
+}
+
+.card.playable {
+  cursor: pointer;
+}
+
+.card.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+```
+
+---
+
+## Checklist phát triển
+
+### Phase 1: Core Setup
+- [ ] Khởi tạo cards.js với Joker
+- [ ] Tạo layout 4 người chơi
+- [ ] Chia bài đều
+- [ ] Render tay bài
+
+### Phase 2: Basic Gameplay
+- [ ] Implement card selection (click to select)
+- [ ] Validate card plays (single, pair, triple, quad)
+- [ ] Turn management
+- [ ] Pass mechanism
+- [ ] Clear round when all pass
+
+### Phase 3: Special Rules
+- [ ] 8-Cut rule
+- [ ] Revolution rule
+- [ ] Lock (suit binding) rule
+- [ ] Stair/Sequence plays
+
+### Phase 4: Win Conditions
+- [ ] Track player rankings
+- [ ] End game detection
+- [ ] Display results
+
+### Phase 5: Card Exchange
+- [ ] Implement exchange between rounds
+- [ ] Daifugō ↔ Daihinmin exchange
+
+### Phase 6: AI & Polish
+- [ ] Basic AI player logic
+- [ ] Animations
+- [ ] Sound effects
+- [ ] Responsive design
+
+---
+
+## Lưu ý quan trọng
+
+1. **Card Rank Mapping**: cards.js dùng rank 1-13, cần convert sang Daifugō ranking
+2. **Joker**: Cần enable `blackJoker: true, redJoker: true` trong init
+3. **Multiple Selection**: cards.js không có sẵn, cần tự implement
+4. **Z-index**: Dùng `card.moveToFront()` để quản lý layer
+5. **Animation**: Dùng `render({ speed: X })` để control tốc độ
+
+## Ví dụ code khởi tạo
+
+```javascript
+// daifugo.js - Khởi tạo cơ bản
+cards.init({
+  table: '#game-table',
+  type: STANDARD,
+  blackJoker: true,
+  redJoker: true,
+  acesHigh: false,
+  animationSpeed: 300
+});
+
+const deck = new cards.Deck();
+deck.addCards(cards.all);
+
+const players = [
+  new Player(0, 'Bạn', true, positions.bottom),
+  new Player(1, 'CPU 1', false, positions.right),
+  new Player(2, 'CPU 2', false, positions.top),
+  new Player(3, 'CPU 3', false, positions.left)
+];
+
+const pile = new cards.Pile({
+  faceUp: true,
+  x: tableWidth / 2,
+  y: tableHeight / 2
+});
+
+// Chia bài
+deck.deal(13, players.map(p => p.hand), 50, function() {
+  // Bắt đầu game sau khi chia xong
+  findStartingPlayer();
+  startTurn();
+});
+```
+
+---
+
+## Resources
+
+- Daifugō Wikipedia: https://en.wikipedia.org/wiki/Daifug%C5%8D
+- Cards.js GitHub: Original library documentation
+- Card images: Public domain by Nicu Buculei
+
